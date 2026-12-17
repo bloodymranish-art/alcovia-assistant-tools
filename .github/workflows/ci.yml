@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, types and tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the locked dev tools
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check .
+      - name: Formatting
+        run: uv run ruff format --check .
+      - name: Types
+        run: uv run mypy
+      - name: Tests with coverage
+        run: uv run pytest --cov=assistant_tools --cov-report=term-missing
+
+  docker:
+    name: Docker image starts and answers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: docker build -t assistant-tools .
+      - name: Start
+        run: docker run -d --name tools -p 8000:8000 assistant-tools
+      - name: Smoke test
+        run: |
+          for attempt in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/health && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/tools \
+            | python3 -c "import json, sys; assert len(json.load(sys.stdin)['tools']) == 8"
+          curl -fsS -X POST http://127.0.0.1:8000/tools/list_students \
+            -H 'Content-Type: application/json' \
+            -d '{"caller_id": "P004", "role": "parent", "args": {}}' \
+            | python3 -c "import json, sys; b = json.load(sys.stdin); assert len(b['data']['students']) == 2, b"
+      - name: Service log
+        if: always()
+        run: docker logs tools

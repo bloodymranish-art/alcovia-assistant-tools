@@ -1,0 +1,6 @@
+# docker compose up --build  ->  the service on http://localhost:8000
+services:
+  assistant-tools:
+    build: .
+    ports:
+      - "8000:8000"
