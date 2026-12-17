@@ -1,0 +1,49 @@
+[project]
+name = "alcovia-assistant-tools"
+version = "1.0.0"
+description = "The tool layer behind the Alcovia assistant: eight HTTP tools with privacy and programme rules enforced in code."
+readme = "README.md"
+requires-python = ">=3.11"
+# The service itself uses only the standard library, so `python -m assistant_tools`
+# runs without installing anything. The tools below are for development only.
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["assistant_tools"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 95
+exclude_also = ["if __name__ == .__main__.:"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "RUF", "N", "PT", "RET"]
+# SIM905 would turn the FAQ stopword block into a 170-item list literal: less readable.
+ignore = ["SIM905"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["assistant_tools", "tests"]
