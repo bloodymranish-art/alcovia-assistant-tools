@@ -1,4 +1,5 @@
-"""Shared fixtures: the real dataset, and editable copies of it for loader tests."""
+"""Shared fixtures. Every test gets a fresh service on the real dataset and its own
+actions log in a temporary folder, so tests never depend on each other."""
 
 from __future__ import annotations
 
@@ -11,13 +12,61 @@ from typing import Any
 import pytest
 
 from assistant_tools.dataset import Dataset, load_dataset
+from assistant_tools.service import ToolService
+from assistant_tools.state import State
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+Envelope = dict[str, Any]
+Call = Callable[..., Envelope]
 
 
 @pytest.fixture
 def dataset() -> Dataset:
     return load_dataset(DATA_DIR)
+
+
+@pytest.fixture
+def log_path(tmp_path: Path) -> Path:
+    return tmp_path / "actions_log.jsonl"
+
+
+@pytest.fixture
+def state(log_path: Path) -> State:
+    return State(DATA_DIR, log_path)
+
+
+@pytest.fixture
+def service(state: State) -> ToolService:
+    return ToolService(state)
+
+
+@pytest.fixture
+def call(service: ToolService) -> Call:
+    """call(tool, caller_id, role, **args) -> the response envelope."""
+
+    def _call(tool: str, caller_id: str, role: str, **args: Any) -> Envelope:
+        return service.call(tool, {"caller_id": caller_id, "role": role, "args": args})
+
+    return _call
+
+
+def ok(envelope: Envelope) -> Any:
+    assert envelope["ok"] is True, envelope
+    return envelope["data"]
+
+
+def error_code(envelope: Envelope) -> str:
+    assert envelope["ok"] is False, envelope
+    assert set(envelope["error"]) == {"code", "message"}
+    assert envelope["error"]["message"]
+    return str(envelope["error"]["code"])
+
+
+def log_lines(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
 
 @pytest.fixture
