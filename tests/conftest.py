@@ -5,13 +5,15 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from assistant_tools.dataset import Dataset, load_dataset
+from assistant_tools.server import make_server
 from assistant_tools.service import ToolService
 from assistant_tools.state import State
 
@@ -85,3 +87,17 @@ def data_copy(tmp_path: Path) -> Callable[..., Path]:
         return target
 
     return _copy
+
+
+@pytest.fixture
+def base_url(service: ToolService) -> Iterator[str]:
+    """A real HTTP server on a free port, for end-to-end tests."""
+    server = make_server(service, "127.0.0.1", 0)
+    # A short poll interval keeps shutdown() quick: it waits for the loop to notice.
+    thread = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
+    )
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()
